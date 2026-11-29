@@ -224,3 +224,27 @@ func TestTakeoverDelayHoldsAgainstCommands(t *testing.T) {
 	}
 	c.heal()
 }
+
+// drun-audit-fixes.md A-2: a hold during the takeover delay releases the
+// epoch the new leader committed, so its successor need not wait again
+func TestHoldDuringTakeoverDelayReleases(t *testing.T) {
+	c := newCluster(t, 3, testSpec(behaviour{}, func(s *Spec) { s.TakeoverDelay = 3 * time.Second }))
+	old := c.leader(5 * time.Second)
+	eventually(t, 5*time.Second, "running", func() bool { return len(c.tr.acting("ticker")) == 1 })
+	c.isolate(old)
+	nl := c.leader(5*time.Second, c.others(old)...)
+	eventually(t, 5*time.Second, "waiting", func() bool { return nl.sup.Views()[0].State == StateWaiting })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := nl.sup.Hold(ctx, "ticker"); err != nil {
+		t.Fatalf("hold: %v", err)
+	}
+	eventually(t, 5*time.Second, "released", func() bool {
+		r := c.runnableState(nl)
+		return r.GetCurrent().GetNode() == nl.id && r.GetReleased()
+	})
+	if n := len(c.tr.startsOf("ticker")); n != 1 {
+		t.Fatalf("%d starts: the held epoch ran", n)
+	}
+	c.heal()
+}

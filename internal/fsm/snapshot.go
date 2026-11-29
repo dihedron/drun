@@ -126,6 +126,7 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 	f.epochCounter = state.GetEpochCounter()
 	f.runnables = runnables
 	f.peers = peers
+	f.publishPeers()
 	return nil
 }
 

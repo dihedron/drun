@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -58,13 +57,6 @@ type Node struct {
 	store  logStore
 	peers  *Peers
 
-	mu    sync.RWMutex
-	addrs map[raft.ServerAddress]raft.ServerID
-
-	observations chan raft.Observation
-	observer     *raft.Observer
-	done         chan struct{}
-
 	existing     bool
 	running      atomic.Pointer[raft.Raft] // set once raft runs, for probes
 	bootstrapped bool
@@ -83,10 +75,7 @@ func New(cfg *config.Config, f raft.FSM, recorded func() map[string]string, logg
 		}
 	}
 
-	n := &Node{cfg: cfg, logger: logger, addrs: map[raft.ServerAddress]raft.ServerID{}, done: make(chan struct{})}
-	for _, v := range cfg.Cluster.Voters {
-		n.addrs[raft.ServerAddress(v.Address)] = raft.ServerID(v.ID)
-	}
+	n := &Node{cfg: cfg, logger: logger}
 	var cleanup []func() error
 	defer func() {
 		if err != nil {
@@ -160,17 +149,6 @@ func New(cfg *config.Config, f raft.FSM, recorded func() map[string]string, logg
 		logger.Info("bootstrapped the cluster from the configured voters", "voters", len(cfg.Cluster.Voters))
 	}
 
-	// addresses of members added later come from the raft configuration
-	if f := n.raft.GetConfiguration(); f.Error() == nil {
-		n.learn(f.Configuration().Servers...)
-	}
-	n.observations = make(chan raft.Observation, 16)
-	n.observer = raft.NewObserver(n.observations, false, func(o *raft.Observation) bool {
-		_, ok := o.Data.(raft.PeerObservation)
-		return ok
-	})
-	n.raft.RegisterObserver(n.observer)
-	go n.watchPeers()
 	return n, nil
 }
 
@@ -261,32 +239,25 @@ func (n *Node) initialConfiguration() raft.Configuration {
 	return c
 }
 
+// resolve names the server at an address: from the live configuration,
+// or from the configured voters while the node knows none (a wiped node)
 func (n *Node) resolve(addr raft.ServerAddress) (raft.ServerID, bool) {
-	n.mu.RLock()
-	defer n.mu.RUnlock()
-	id, ok := n.addrs[addr]
-	return id, ok
-}
-
-func (n *Node) learn(servers ...raft.Server) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	for _, s := range servers {
-		n.addrs[s.Address] = s.ID
-	}
-}
-
-func (n *Node) watchPeers() {
-	for {
-		select {
-		case o := <-n.observations:
-			if p, ok := o.Data.(raft.PeerObservation); ok && !p.Removed {
-				n.learn(p.Peer)
+	if r := n.running.Load(); r != nil {
+		if f := r.GetConfiguration(); f.Error() == nil && len(f.Configuration().Servers) > 0 {
+			for _, s := range f.Configuration().Servers {
+				if s.Address == addr {
+					return s.ID, true
+				}
 			}
-		case <-n.done:
-			return
+			return "", false
 		}
 	}
+	for _, v := range n.cfg.Cluster.Voters {
+		if raft.ServerAddress(v.Address) == addr {
+			return raft.ServerID(v.ID), true
+		}
+	}
+	return "", false
 }
 
 // stateful answers probes: whether this node has Raft state
@@ -377,7 +348,6 @@ func (n *Node) add(id, address, identity string, voter bool) error {
 	if err := n.recordIdentity(id, identity); err != nil {
 		return fmt.Errorf("adding %s: %w", id, err)
 	}
-	n.learn(raft.Server{ID: raft.ServerID(id), Address: raft.ServerAddress(address)})
 	var f raft.IndexFuture
 	if voter {
 		f = n.raft.AddVoter(raft.ServerID(id), raft.ServerAddress(address), 0, changeTimeout)
@@ -432,18 +402,14 @@ func (n *Node) apply(cmd *fsmpb.Command) error {
 	return nil
 }
 
-// Remove removes a member (FR-2). Removing the leader itself first
-// transfers leadership, then reports the new leader in an ErrNotLeader,
-// where the removal is retried.
+// Remove removes another member (FR-2); the leader removes itself by a
+// planned handover first (admin MemberRemove).
 func (n *Node) Remove(id string) error {
 	if err := n.leaderOnly(); err != nil {
 		return err
 	}
 	if id == n.cfg.Node.ID {
-		if err := n.TransferLeadership(""); err != nil {
-			return err
-		}
-		return n.leaderOnly()
+		return errors.New("removing the leader itself: hand leadership over first")
 	}
 	if err := n.raft.RemoveServer(raft.ServerID(id), 0, changeTimeout).Error(); err != nil {
 		return fmt.Errorf("removing %s: %w", id, err)
@@ -460,42 +426,8 @@ func (n *Node) Remove(id string) error {
 	return nil
 }
 
-// TransferLeadership hands leadership to the named voter, or to any
-// other voter if to is empty (FR-3).
-func (n *Node) TransferLeadership(to string) error {
-	if err := n.leaderOnly(); err != nil {
-		return err
-	}
-	var f raft.Future
-	if to == "" {
-		f = n.raft.LeadershipTransfer()
-	} else {
-		cf := n.raft.GetConfiguration()
-		if err := cf.Error(); err != nil {
-			return fmt.Errorf("transferring leadership: %w", err)
-		}
-		var addr raft.ServerAddress
-		for _, s := range cf.Configuration().Servers {
-			if s.ID == raft.ServerID(to) && s.Suffrage == raft.Voter {
-				addr = s.Address
-			}
-		}
-		if addr == "" {
-			return fmt.Errorf("transferring leadership: %s is not a voter", to)
-		}
-		f = n.raft.LeadershipTransferToServer(raft.ServerID(to), addr)
-	}
-	if err := f.Error(); err != nil {
-		return fmt.Errorf("transferring leadership: %w", err)
-	}
-	n.logger.Info("leadership transferred", "to", to)
-	return nil
-}
-
 // Shutdown stops the node.
 func (n *Node) Shutdown() error {
-	close(n.done)
-	n.raft.DeregisterObserver(n.observer)
 	err := n.raft.Shutdown().Error()
 	return errors.Join(err, n.net.Close(), n.store.Close())
 }
