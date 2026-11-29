@@ -208,7 +208,7 @@ func (t *Transport) handle(raw net.Conn) {
 	var ch chan net.Conn
 	switch kind {
 	case streamRaft:
-		out, ch = newGate(conn, r, raft.ServerID(peer), t.lookup), t.raftConns
+		out, ch = newGate(conn, r, raft.ServerID(peer)), t.raftConns
 	case streamAdmin:
 		out, ch = &PeerConn{Conn: &bufferedConn{Conn: conn, r: r}, Peer: raft.ServerID(peer)}, t.adminConns
 	case streamProbe:

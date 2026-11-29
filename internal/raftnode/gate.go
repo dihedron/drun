@@ -34,11 +34,13 @@ var errImpersonation = errors.New("request in the name of another server")
 
 // gate binds a Raft connection to the peer its certificate identifies
 // (SEC-2): it decodes each request's header before raft reads any of it,
-// and closes the connection on a request in another server's name
+// and closes the connection on a request in another server's name. The
+// header's address is not checked: no node can tell reliably who holds an
+// address (one catching up replays old configurations), and a certified
+// voter that sends a wrong one only misdirects (drun-audit-fixes.md A-1)
 type gate struct {
 	net.Conn
-	peer    raft.ServerID
-	resolve func(raft.ServerAddress) (raft.ServerID, bool)
+	peer raft.ServerID
 
 	rec     recorder
 	dec     *codec.Decoder
@@ -47,8 +49,8 @@ type gate struct {
 	err     error
 }
 
-func newGate(conn net.Conn, r *bufio.Reader, peer raft.ServerID, resolve func(raft.ServerAddress) (raft.ServerID, bool)) *gate {
-	g := &gate{Conn: conn, peer: peer, resolve: resolve, rec: recorder{r: r}}
+func newGate(conn net.Conn, r *bufio.Reader, peer raft.ServerID) *gate {
+	g := &gate{Conn: conn, peer: peer, rec: recorder{r: r}}
 	// with an io.ByteScanner and no buffer, the decoder reads exactly one
 	// request: never into the next one
 	g.dec = codec.NewDecoder(&g.rec, &codec.MsgpackHandle{})
@@ -101,13 +103,6 @@ func (g *gate) next() error {
 	}
 	if id := raft.ServerID(hdr.ID); id != g.peer {
 		return fmt.Errorf("%w: %q from %q", errImpersonation, id, g.peer)
-	}
-	if len(hdr.Addr) > 0 {
-		// an address no known server holds names nobody: a wiped node knows
-		// only the configured voters, and must accept a leader added later
-		if id, ok := g.resolve(raft.ServerAddress(hdr.Addr)); ok && id != g.peer {
-			return fmt.Errorf("%w: address %q from %q", errImpersonation, hdr.Addr, g.peer)
-		}
 	}
 	if typ == rpcInstallSnapshot {
 		if hdr.Size < 0 {

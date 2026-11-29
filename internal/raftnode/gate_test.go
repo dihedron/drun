@@ -32,10 +32,7 @@ func encodeRequest(t testing.TB, typ uint8, req any) []byte {
 
 func readAll(data []byte) ([]byte, *pipeConn, error) {
 	conn := &pipeConn{}
-	resolve := func(a raft.ServerAddress) (raft.ServerID, bool) {
-		return map[raft.ServerAddress]raft.ServerID{"addr-b": "b"}[a], a == "addr-b"
-	}
-	g := newGate(conn, bufio.NewReader(bytes.NewReader(data)), "b", resolve)
+	g := newGate(conn, bufio.NewReader(bytes.NewReader(data)), "b")
 	out, err := io.ReadAll(g)
 	return out, conn, err
 }
@@ -67,28 +64,16 @@ func TestGateStopsAtImpersonation(t *testing.T) {
 	}
 }
 
-// an address no known server holds is not an impersonation: a wiped node
-// knows only the configured voters, and must still accept a leader added
-// later, or it can never learn the configuration that names it
-func TestGatePassesUnknownAddress(t *testing.T) {
-	stream := encodeRequest(t, rpcAppendEntries, &raft.AppendEntriesRequest{RPCHeader: raft.RPCHeader{ID: []byte("b"), Addr: []byte("addr-new")}})
-	out, conn, err := readAll(stream)
-	if err != nil || !bytes.Equal(out, stream) || conn.closed {
-		t.Fatalf("got %d of %d bytes, error %v, closed %v", len(out), len(stream), err, conn.closed)
-	}
-}
-
-// an address another server holds is still refused
-func TestGateStopsAtAnotherServersAddress(t *testing.T) {
-	stream := encodeRequest(t, rpcAppendEntries, &raft.AppendEntriesRequest{RPCHeader: raft.RPCHeader{ID: []byte("b"), Addr: []byte("addr-a")}})
-	conn := &pipeConn{}
-	resolve := func(a raft.ServerAddress) (raft.ServerID, bool) {
-		id, ok := map[raft.ServerAddress]raft.ServerID{"addr-a": "a", "addr-b": "b"}[a]
-		return id, ok
-	}
-	_, err := io.ReadAll(newGate(conn, bufio.NewReader(bytes.NewReader(stream)), "b", resolve))
-	if !errors.Is(err, errImpersonation) || !conn.closed {
-		t.Fatalf("error %v, closed %v", err, conn.closed)
+// the header's address is not checked (drun-audit-fixes.md A-1): an
+// address the receiver thinks another server's passes, as one it does not
+// know; the server ID is what the certificate binds
+func TestGateIgnoresTheAddress(t *testing.T) {
+	for _, addr := range []string{"addr-new", "addr-a"} {
+		stream := encodeRequest(t, rpcAppendEntries, &raft.AppendEntriesRequest{RPCHeader: raft.RPCHeader{ID: []byte("b"), Addr: []byte(addr)}})
+		out, conn, err := readAll(stream)
+		if err != nil || !bytes.Equal(out, stream) || conn.closed {
+			t.Fatalf("%s: got %d of %d bytes, error %v, closed %v", addr, len(out), len(stream), err, conn.closed)
+		}
 	}
 }
 

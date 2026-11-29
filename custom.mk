@@ -116,18 +116,21 @@ proto: ## regenerate the Go code of the protobuf definitions in proto/ (needs pr
 		--go-grpc_out=. --go-grpc_opt=module=github.com/dihedron/drun \
 		$$(find proto -name '*.proto')
 
-# STRESS_DURATION and SOAK_DURATION are how long the supervisor runs under
-# random faults; a soak takes hours: run it overnight (AGENTS.md rules 14, 15)
+# STRESS_DURATION and SOAK_DURATION are how long the stress tests run, in
+# parallel: the supervisor under random faults (with the audit's A-2 and
+# A-4 conditions) and members replaced at their own addresses over the real
+# transport (A-1, drun-audit-fixes.md); a soak takes hours: run it overnight
+# (AGENTS.md rules 14, 15)
 STRESS_DURATION ?= 2m
 SOAK_DURATION ?= 8h
 
 .PHONY: stress
-stress: ## run an in-process cluster under random faults for STRESS_DURATION (default 2m), with the race detector
-	@DRUN_STRESS=$(STRESS_DURATION) go test -race -count=1 -v -run '^TestStress$$' -timeout 0 ./internal/supervisor/
+stress: ## run the stress tests (in-process clusters under random faults, members replaced at their addresses) for STRESS_DURATION (default 2m), with the race detector
+	@DRUN_STRESS=$(STRESS_DURATION) go test -race -count=1 -v -run '^TestStress' -timeout 0 ./internal/supervisor/ ./internal/raftnode/
 
 .PHONY: soak
 soak: ## the same for SOAK_DURATION (default 8h): an overnight run
-	@DRUN_STRESS=$(SOAK_DURATION) go test -count=1 -v -run '^TestStress$$' -timeout 0 ./internal/supervisor/
+	@DRUN_STRESS=$(SOAK_DURATION) go test -count=1 -v -run '^TestStress' -timeout 0 ./internal/supervisor/ ./internal/raftnode/
 
 .PHONY: bench-logstore
 bench-logstore: ## compare the Raft log stores (bolt, wal): append latency, cluster commits, disk after compaction (FW-2)

@@ -1,6 +1,6 @@
 # Architectural & Technical Specification: `drun`, a runnable on the leader of a Raft cluster, run again on every new leader
 
-- **Document Version:** `0.4.8` (2026-11-29): SEC-2, known servers from the latest Raft configuration (`drun-audit-fixes.md`); `0.4.7` (2026-11-28): FR-12, the stop bounded and diagnosed (`drun-stop.md`, FW-11); `0.4.6` (2026-11-28): SEC-2, an unknown address in a Raft request passes (a wiped node and a leader added later); `0.4.5` (2026-11-27): encryption at rest left to the filesystem (SEC-7, R-2, FW-4); `0.4.4` (2026-11-27): signed runnable manifests (SEC-4, §8.8, FW-7, T-18, T-19); `0.4.3` (2026-11-27): member health and gated promotion (FR-17, FW-8); `0.4.2` (2026-11-27): the PostgreSQL fence helper (FW-10, §8.5, T-16, R-8), OI-12 revisited; `0.4.1` (2026-11-27): Raft's own metrics on `/metrics` (FW-3, §10.3, T-15); `0.4.0` (2026-11-27): the project renamed drun (*distributed run*), formerly resurgo; `0.3.10` (2026-11-27): raft-wal the default log store for new nodes (`raft.log_store`, FW-2, ADR-1); `0.3.9` (2026-11-27): a node with no state probes the voters before bootstrapping (FR-1, ADR-3); `0.3.8` (2026-11-27): example runnables and packaging as built (§14, C6); `0.3.7` (2026-11-27): admin API, metrics and store commands as built in C5, opt-in remote admin endpoint (SEC-11, T-14, R-7); `0.3.6` (2026-11-26): plugin protocol as built (§8.2); `0.3.5` (2026-11-26): OI-12 decided; `0.3.4` (2026-11-26): member identities recorded through the log (`SetPeer`, `RemovePeer`); `0.3.3` (2026-11-26): SEC-2 and `tls.peers` as built in C2; `0.3.2` (2026-11-26): command details settled in C1 (§9.2); `0.3.1` (2026-11-26): spike results (§12.1); `0.3.0` (2026-11-25): store engine `mattn/go-sqlite3` (static, musl), operator writes, WAN profile (§8.7), MIT; OI-1, OI-6, OI-7 decided
+- **Document Version:** `0.4.8` (2026-11-29): SEC-2, the header's address no longer checked, dialling by the latest configuration (`drun-audit-fixes.md`); `0.4.7` (2026-11-28): FR-12, the stop bounded and diagnosed (`drun-stop.md`, FW-11); `0.4.6` (2026-11-28): SEC-2, an unknown address in a Raft request passes (a wiped node and a leader added later); `0.4.5` (2026-11-27): encryption at rest left to the filesystem (SEC-7, R-2, FW-4); `0.4.4` (2026-11-27): signed runnable manifests (SEC-4, §8.8, FW-7, T-18, T-19); `0.4.3` (2026-11-27): member health and gated promotion (FR-17, FW-8); `0.4.2` (2026-11-27): the PostgreSQL fence helper (FW-10, §8.5, T-16, R-8), OI-12 revisited; `0.4.1` (2026-11-27): Raft's own metrics on `/metrics` (FW-3, §10.3, T-15); `0.4.0` (2026-11-27): the project renamed drun (*distributed run*), formerly resurgo; `0.3.10` (2026-11-27): raft-wal the default log store for new nodes (`raft.log_store`, FW-2, ADR-1); `0.3.9` (2026-11-27): a node with no state probes the voters before bootstrapping (FR-1, ADR-3); `0.3.8` (2026-11-27): example runnables and packaging as built (§14, C6); `0.3.7` (2026-11-27): admin API, metrics and store commands as built in C5, opt-in remote admin endpoint (SEC-11, T-14, R-7); `0.3.6` (2026-11-26): plugin protocol as built (§8.2); `0.3.5` (2026-11-26): OI-12 decided; `0.3.4` (2026-11-26): member identities recorded through the log (`SetPeer`, `RemovePeer`); `0.3.3` (2026-11-26): SEC-2 and `tls.peers` as built in C2; `0.3.2` (2026-11-26): command details settled in C1 (§9.2); `0.3.1` (2026-11-26): spike results (§12.1); `0.3.0` (2026-11-25): store engine `mattn/go-sqlite3` (static, musl), operator writes, WAN profile (§8.7), MIT; OI-1, OI-6, OI-7 decided
 - **Status:** Approved for implementation (2026-11-26, `AGENTS.md` rule 1)
 - **Target Stack:** Go 1.27.4+, `github.com/hashicorp/raft` (v1.8.x, pinned), `github.com/hashicorp/raft-wal` (v0.5.x, the default log store) and `github.com/hashicorp/raft-boltdb/v2` (on `go.etcd.io/bbolt` v1.5.x, required directly), `github.com/hashicorp/go-plugin` (v1.8.x, gRPC), `github.com/mattn/go-sqlite3` (the store; cgo), Protocol Buffers, `github.com/jessevdk/go-flags`, `log/slog`; Linux amd64/arm64, statically linked (musl)
 - **Purpose:** Requirements, decisions, invariants, threat model, acceptance scenarios and open issues for Spec-Driven Development
@@ -907,16 +907,16 @@ assumptions (§12.1).
   that one valid certificate cannot impersonate another node. Raft requests
   whose source ID does not match the connection's identity are dropped.
   As built (C2): a certificate must carry exactly one configured identity;
-  each Raft request's header (server ID and, if set, address) is decoded
-  and checked before raft reads the request, and a mismatch closes the
-  connection. An address that a known server holds must be the
-  sender's (known: in the node's latest Raft configuration, or among the
-  configured voters while it has none, so that a member added at a
-  removed member's address is that address's server, `drun-audit-fixes.md`
-  A-1); an address no known server holds passes, since it names
-  nobody, and a node that knows only the configured voters (a wiped one)
-  must accept a leader added later (lab chaos run, 2026-11-28); a dialling node checks that the server presents the identity
-  of the ID configured at that address. Identities come from
+  each Raft request's header is decoded and its server ID checked before
+  raft reads the request, and a mismatch closes the connection. The
+  header's address is not checked (`drun-audit-fixes.md` A-1): no node can
+  tell reliably who holds an address (a wiped node knows only the
+  configured voters, one catching up replays old configurations, and a
+  member may be replaced at its address), and a certified voter that sends
+  a wrong one only misdirects; two lab-found liveness failures came from
+  that check. A dialling node checks that the server presents the identity
+  of the ID at that address in its latest configuration (the configured
+  voters while it has none). Identities come from
   `cluster.tls.peers` and from `SetPeer` entries in the log, the configured
   one winning; an administrator who can add a member can thus admit an
   identity, as they can admit the member itself.
