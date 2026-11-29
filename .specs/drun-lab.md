@@ -207,11 +207,11 @@ fixed code, or to leave it for the morning.
 | `20261128-033051` | 454 | **clean**, 4 h, on the fixed build; one graceful stop hung 90 s (FW-11, `drun-stop.md`) |
 | `20261128-095635` | 140 | **clean**, 2 h, v0.2.3, `-only restart-after-loss`: the hang did not reproduce (`restart-stop` p50 390 ms, p99 560 ms, max 820 ms) |
 
-### 6.2 Next: v0.3.0, six hours (planned)
+### 6.2 Next: v0.3.1, six hours (planned)
 
 An overnight, unattended session (rule 14), about 6 h 30 min in all:
 
-1. `lab.sh down` and `lab.sh up --release v0.3.0` (about 15 min; the
+1. `lab.sh down` and `lab.sh up --release v0.3.1` (about 15 min; the
    released packages, no `binary`), check `runnable show` and
    `member show`, `lab.sh snapshot`.
 2. `chaos -duration 6h -seed 20261129`, a new seed, under
