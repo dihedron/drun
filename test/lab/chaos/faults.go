@@ -184,11 +184,40 @@ func isolateLeader(ctx context.Context, c *campaign) error {
 	t0 := time.Now()
 	c.do(ctx, "cut", "isolate", l)
 	c.recover(ctx, "isolate-leader", t0, l)
+	c.storeShowWhileCut(ctx, l)
 	c.hold(ctx, 2*time.Second, 30*time.Second)
 	c.do(ctx, "cut", "clear")
 	c.markUp(l)
 	return nil
 }
+
+// storeShowWhileCut: store show on the new leader answers while cut, one
+// member unreachable, within storeShowBound (drun-audit-fixes.md A-5); a
+// slower answer is a liveness failure
+func (c *campaign) storeShowWhileCut(ctx context.Context, cut string) {
+	l, err := c.leader(ctx, c.budget())
+	if err != nil || l == cut {
+		return
+	}
+	t0 := time.Now()
+	var st storeShow
+	err = c.lab.drunJSON(ctx, l, &st, "store", "show")
+	took := time.Since(t0)
+	c.mu.Lock()
+	c.stats.Checks["store-show-cut"]++
+	c.stats.Recovery["store-show-cut"] = append(c.stats.Recovery["store-show-cut"], took)
+	c.mu.Unlock()
+	if err != nil || took > storeShowBound {
+		msg := fmt.Sprintf("store show on %s with %s cut: %s (error %v)", l, cut, took.Round(10*time.Millisecond), err)
+		c.mu.Lock()
+		c.stats.Liveness = append(c.stats.Liveness, "store-show-cut: "+msg)
+		c.mu.Unlock()
+		c.event("liveness", "fault", "store-show-cut", "detail", msg)
+	}
+}
+
+// storeShowBound: 2 s for each runnable's unreachable member, and margin
+const storeShowBound = 15 * time.Second
 
 // inRegion: the members in region r
 func (c *campaign) inRegion(r string) []string {

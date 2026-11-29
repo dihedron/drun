@@ -239,8 +239,11 @@ func (n *Node) initialConfiguration() raft.Configuration {
 	return c
 }
 
-// resolve names the server at an address: from the live configuration,
-// or from the configured voters while the node knows none (a wiped node)
+// resolve names the server at an address, to dial it and check that it
+// presents that server's identity: from the live configuration, or from
+// the configured voters while the node knows none (a wiped node finds the
+// cluster through them); the pair comes from one source, so it is
+// consistent even in a configuration a lagging node replays
 func (n *Node) resolve(addr raft.ServerAddress) (raft.ServerID, bool) {
 	if r := n.running.Load(); r != nil {
 		if f := r.GetConfiguration(); f.Error() == nil && len(f.Configuration().Servers) > 0 {

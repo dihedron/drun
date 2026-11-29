@@ -98,7 +98,7 @@ hold it for a random time, heal, wait for recovery, and check.
 | Graceful restart of a random node | 4 | — | planned handover when it is the leader (FR-12) |
 | `leader transfer --to` a random voter | 8 | — | leader rotation |
 | `leader transfer` (any) | 3 | — | |
-| Isolate the leader | 6 | 2–30 s | minority leader: it steps down, its runnable is fenced |
+| Isolate the leader | 6 | 2–30 s | minority leader: it steps down, its runnable is fenced; meanwhile `store show` on the new leader answers within 15 s (`store-show-cut`, `drun-audit-fixes.md` A-5) |
 | Partition a region (both ways) | 5 | 5–60 s | region B also cuts PostgreSQL |
 | Asymmetric cut (one direction) | 3 | 5–30 s | nftables on one direction only |
 | Change the WAN profile | 6 | 2–10 min | `lan`, `wan30`, `wan-bad`, random links; jitter to ±50 % |

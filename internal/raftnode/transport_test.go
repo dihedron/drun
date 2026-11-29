@@ -124,15 +124,15 @@ func TestRaftOverMutualTLS(t *testing.T) {
 	}
 }
 
-// SEC-2: a valid certificate cannot speak in another server's name
+// SEC-2: a valid certificate cannot speak in another server's name (the
+// header's address is not checked: drun-audit-fixes.md A-1)
 func TestImpersonationRefused(t *testing.T) {
 	eps := newEndpoints(t, tlstest.NewCA(t), "a", "b", "c")
 	a, b, c := eps["a"], eps["b"], eps["c"]
 
 	for name, hdr := range map[string]raft.RPCHeader{
-		"another id":      {ProtocolVersion: raft.ProtocolVersionMax, ID: []byte("c"), Addr: []byte(c.net.LocalAddr())},
-		"another address": {ProtocolVersion: raft.ProtocolVersionMax, ID: []byte("b"), Addr: []byte(c.net.LocalAddr())},
-		"no id":           {ProtocolVersion: raft.ProtocolVersionMax},
+		"another id": {ProtocolVersion: raft.ProtocolVersionMax, ID: []byte("c"), Addr: []byte(c.net.LocalAddr())},
+		"no id":      {ProtocolVersion: raft.ProtocolVersionMax},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var vote raft.RequestVoteResponse
