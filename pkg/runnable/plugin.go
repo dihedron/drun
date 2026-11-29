@@ -1,6 +1,7 @@
 package runnable
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -123,13 +124,7 @@ func (l *lineLogger) Write(p []byte) (int, error) {
 	defer l.mu.Unlock()
 	l.buf = append(l.buf, p...)
 	for {
-		i := -1
-		for j, b := range l.buf {
-			if b == '\n' {
-				i = j
-				break
-			}
-		}
+		i := bytes.IndexByte(l.buf, '\n')
 		if i < 0 {
 			return len(p), nil
 		}
@@ -251,10 +246,11 @@ func (s *pluginSession) Exit() Exit            { <-s.done; return s.exit }
 // serve answers requests until the stream ends; the stream ending without
 // Exit is a crash
 func (s *pluginSession) serve() {
-	defer close(s.done)
-	defer s.cancel()
 	var requests sync.WaitGroup
+	defer close(s.done)
 	defer requests.Wait()
+	// first: the requests in flight see it, and end
+	defer s.cancel()
 	for {
 		m, err := s.stream.Recv()
 		if err != nil {

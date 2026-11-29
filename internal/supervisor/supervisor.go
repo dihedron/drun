@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -213,7 +214,7 @@ func (s *Supervisor) planned(ctx context.Context, hold bool, names ...string) er
 	}
 	var dones []chan struct{}
 	for name, c := range l.ctrls {
-		if len(names) > 0 && !contains(names, name) {
+		if len(names) > 0 && !slices.Contains(names, name) {
 			continue
 		}
 		cmd := &command{hold: hold, done: make(chan struct{})}
@@ -255,27 +256,15 @@ func (s *Supervisor) leadership(ctx context.Context) (*leadership, error) {
 	}
 }
 
-func contains(names []string, name string) bool {
-	for _, n := range names {
-		if n == name {
-			return true
-		}
-	}
-	return false
-}
-
 // Hold stops and releases the named runnables' incarnations, as a planned
 // stop, and keeps them stopped until Resume or a change of leader.
 func (s *Supervisor) Hold(ctx context.Context, names ...string) error {
 	return s.planned(ctx, true, names...)
 }
 
-// Resume lets the named held runnables start again.
-func (s *Supervisor) Resume(names ...string) { s.resume(names...) }
-
-// resume lets held controllers start incarnations again: the named ones,
-// or all
-func (s *Supervisor) resume(names ...string) {
+// Resume lets held controllers start incarnations again: the named ones,
+// or all.
+func (s *Supervisor) Resume(names ...string) {
 	s.mu.Lock()
 	l := s.leading
 	s.mu.Unlock()
@@ -283,7 +272,7 @@ func (s *Supervisor) resume(names ...string) {
 		return
 	}
 	for name, c := range l.ctrls {
-		if len(names) > 0 && !contains(names, name) {
+		if len(names) > 0 && !slices.Contains(names, name) {
 			continue
 		}
 		select {
@@ -305,13 +294,13 @@ func (s *Supervisor) Handover(ctx context.Context, to string) error {
 	} else {
 		addr, err := s.voterAddress(to)
 		if err != nil {
-			s.resume()
+			s.Resume()
 			return err
 		}
 		f = s.o.Raft.LeadershipTransferToServer(raft.ServerID(to), addr)
 	}
 	if err := f.Error(); err != nil {
-		s.resume()
+		s.Resume()
 		return fmt.Errorf("supervisor: transferring leadership: %w", err)
 	}
 	s.o.Logger.Info("handed over", "to", to)

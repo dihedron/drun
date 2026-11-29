@@ -189,6 +189,9 @@ func (c *controller) run() {
 				}
 			}
 			if c.hold {
+				// nothing ran for this epoch: released, so that the next
+				// leader need not wait for it (drun-audit-fixes.md A-2)
+				c.release(epoch)
 				continue
 			}
 		}
@@ -350,13 +353,18 @@ func (c *controller) plannedStop(sess runnable.Session, inst runnable.Instance, 
 		<-sess.Done()
 		return sess.Exit()
 	}
+	c.release(epoch)
+	return sess.Exit()
+}
+
+// release commits Release for epoch (FR-12)
+func (c *controller) release(epoch uint64) {
 	res, err := c.s.apply(&fsmpb.Command{Command: &fsmpb.Command_Release{Release: &fsmpb.Release{Runnable: c.spec.Name, Epoch: epoch, At: time.Now().UnixMilli()}}})
 	if err == nil && res.Err == nil {
 		c.log().Info("incarnation released", "epoch", epoch)
 	} else {
 		c.log().Warn("release not committed", "epoch", epoch, "error", errors.Join(err, resErr(res)))
 	}
-	return sess.Exit()
 }
 
 func resErr(res *fsm.Result) error {

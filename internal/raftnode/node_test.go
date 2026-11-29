@@ -308,19 +308,21 @@ func testMembershipAndTransfer(t *testing.T, logStore string) {
 			break
 		}
 	}
-	if err := l.TransferLeadership(target); err != nil {
+	if err := l.Raft().LeadershipTransferToServer(raft.ServerID(target), raft.ServerAddress(c.addrs[target])).Error(); err != nil {
 		t.Fatalf("transfer: %v", err)
 	}
 	if nl := c.leader(10 * time.Second); nl.cfg.Node.ID != target {
 		t.Fatalf("leader %s after a transfer to %s", nl.cfg.Node.ID, target)
 	}
 
-	// removing the leader transfers leadership first
+	// the leader does not remove itself: the admin API hands over first
 	l = c.leader(10 * time.Second)
 	old := l.cfg.Node.ID
-	err = l.Remove(old)
-	if !isNotLeader(err) {
-		t.Fatalf("removing the leader: %v, want ErrNotLeader after the transfer", err)
+	if err := l.Remove(old); err == nil {
+		t.Fatal("the leader removed itself")
+	}
+	if err := l.Raft().LeadershipTransfer().Error(); err != nil {
+		t.Fatalf("transfer: %v", err)
 	}
 	nl := c.leader(10 * time.Second)
 	if nl.cfg.Node.ID == old {
@@ -401,4 +403,39 @@ func TestLogStoreUnset(t *testing.T) {
 		t.Fatalf("a new node's store: %T %v", st, err)
 	}
 	_ = st.Close()
+}
+
+// drun-audit-fixes.md A-1: a member added at a removed member's address
+// is that address's server on a follower that never restarted, or its
+// requests would be refused as an impersonation (SEC-2)
+func TestResolveFollowsTheConfiguration(t *testing.T) {
+	c := newTestCluster(t, 4, 3)
+	newcomer := c.ids[3]
+	c.unlisted[newcomer] = true
+	for _, id := range c.voters {
+		c.start(id)
+	}
+	l := c.leader(10 * time.Second)
+	others := c.others(l)
+	gone, follower := others[0], others[1]
+	addr := c.addrs[gone]
+	c.stop(gone)
+	if err := l.Remove(gone); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	c.addrs[newcomer] = addr
+	c.start(newcomer)
+	if err := l.AddVoter(newcomer, addr, c.identity(newcomer)); err != nil {
+		t.Fatalf("add at the removed member's address: %v", err)
+	}
+	f := c.nodes[follower]
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if id, ok := f.resolve(raft.ServerAddress(addr)); ok && string(id) == newcomer {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	id, ok := f.resolve(raft.ServerAddress(addr))
+	t.Fatalf("the follower resolves %s to %q (%v), not to %s", addr, id, ok, newcomer)
 }

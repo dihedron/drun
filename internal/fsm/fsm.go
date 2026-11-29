@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/dihedron/drun/internal/config"
 	"github.com/dihedron/drun/internal/fsm/fsmpb"
@@ -53,11 +54,23 @@ type FSM struct {
 	runnables    map[string]*fsmpb.Runnable
 	// peers are the identities recorded by SetPeer, by node ID
 	peers map[string]string
+	// published is a copy of peers, replaced whole under mu: the cluster
+	// port reads it at every handshake, without waiting for an apply
+	// (drun-audit-fixes.md A-4)
+	published atomic.Pointer[map[string]string]
 }
 
 // New returns an empty FSM over store.
 func New(store Store, logger *slog.Logger) *FSM {
-	return &FSM{store: store, logger: logger, runnables: map[string]*fsmpb.Runnable{}, peers: map[string]string{}}
+	f := &FSM{store: store, logger: logger, runnables: map[string]*fsmpb.Runnable{}, peers: map[string]string{}}
+	f.publishPeers()
+	return f
+}
+
+// publishPeers publishes a copy of peers; mu is held, or f is new
+func (f *FSM) publishPeers() {
+	p := maps.Clone(f.peers)
+	f.published.Store(&p)
 }
 
 // Encode stamps a command with FormatVersion and encodes it as a log entry.
@@ -339,6 +352,7 @@ func (f *FSM) setPeer(c *fsmpb.SetPeer) *Result {
 		}
 	}
 	f.peers[c.GetId()] = c.GetIdentity()
+	f.publishPeers()
 	return &Result{}
 }
 
@@ -347,6 +361,7 @@ func (f *FSM) removePeer(c *fsmpb.RemovePeer) *Result {
 		return &Result{Err: fmt.Errorf("%w %q", ErrUnknownPeer, c.GetId())}
 	}
 	delete(f.peers, c.GetId())
+	f.publishPeers()
 	return &Result{}
 }
 
@@ -376,9 +391,7 @@ func (f *FSM) Runnables() []string {
 
 // Peers returns a copy of the recorded peer identities, by node ID.
 func (f *FSM) Peers() map[string]string {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	return maps.Clone(f.peers)
+	return maps.Clone(*f.published.Load())
 }
 
 // EpochCounter returns the last epoch handed out.

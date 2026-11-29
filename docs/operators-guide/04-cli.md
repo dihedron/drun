@@ -83,7 +83,9 @@ consistent, or the runnable refuses to start.
 `store show` lists a digest of the database's content per member. Two
 members at the same index must have the same digest; a difference is
 flagged `MISMATCH` and means a replica diverged: restore that node from a
-snapshot (remove its `data_dir`, add it again).
+snapshot (remove its `data_dir`, add it again). A member that does not
+answer within 2 s shows its error instead of a digest; the others are
+still listed.
 
 ## Where a command runs
 

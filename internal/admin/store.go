@@ -46,7 +46,7 @@ func (s *Server) StoreShow(ctx context.Context, r *adminpb.StoreShowRequest) (*a
 			d := &adminpb.Digest{}
 			if m.ID == raft.ServerID(s.o.NodeID) {
 				d, _ = s.StoreDigest(ctx, &adminpb.RunnableRequest{Name: name})
-			} else if err := s.invokeOn(ctx, m.ID, m.Address, adminpb.Admin_StoreDigest_FullMethodName, &adminpb.RunnableRequest{Name: name}, d); err != nil {
+			} else if err := s.digestOf(ctx, m, name, d); err != nil {
 				d = &adminpb.Digest{Node: string(m.ID), Error: status.Convert(err).Message()}
 			}
 			if d.GetError() == "" && d.GetDigest() != "" {
@@ -60,6 +60,14 @@ func (s *Server) StoreShow(ctx context.Context, r *adminpb.StoreShowRequest) (*a
 		out.Stores = append(out.Stores, si)
 	}
 	return out, nil
+}
+
+// digestOf asks a member for its digest, within checkTimeout: one that is
+// unreachable does not use up the call's deadline (as health)
+func (s *Server) digestOf(ctx context.Context, m raft.Server, name string, d *adminpb.Digest) error {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	return s.invokeOn(ctx, m.ID, m.Address, adminpb.Admin_StoreDigest_FullMethodName, &adminpb.RunnableRequest{Name: name}, d)
 }
 
 func (s *Server) members() ([]raft.Server, error) {
