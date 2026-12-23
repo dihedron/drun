@@ -24,7 +24,7 @@ The courses cover three layers:
 | Tags | `owner = "user.drun-lab"` on the host's LXD; none inside | The inner LXD belongs to the lab VM |
 | The inner LXD's listener | `core.https_address` on the VM's lab address, port `LAB_INNER_LXD_PORT` (8400) | Reachable from the host only |
 | Baseline | A snapshot `baseline` of each inner container, taken stopped, instead of one of the lab VM | In a `dir` pool a snapshot and a restore of the VM copy its whole disk |
-| Pool on the host | `LAB_STORAGE_SOURCE` names the pool's directory; `/data/drun-lab` on this host, through `lab.local.env` | The host's root file system is nearly full |
+| Pool on the host | `LAB_STORAGE_SOURCE` names the pool's directory; on this host a dataset of the ZFS pool of `/data` (`LAB_STORAGE_DRIVER=zfs`, `data/drun-lab`), through `lab.local.env`; `size` goes only to a pool in a loop file | The host's root file system is nearly full |
 | Packages | `file.download` of the release's two `.deb` on each node, checked against the SHA-256 of the release's checksums file (read with `http.get`), then installed when the version differs | As `release_fetch`, without a cache on the controller |
 | Secrets | The database password through `secret_env` (`pg.sh`) and `file.content(secret_data = ...)` (the DSN) | No password in events or on a command line |
 

@@ -11,7 +11,7 @@ courses_state() {
 	mkdir -p "$dir" && chmod 0700 "$dir"
 	[[ -f "$dir/env.json" ]] || echo '{}' >"$dir/env.json"
 	# LXD makes a pool in a directory that exists and is empty
-	[[ -z "$LAB_STORAGE_SOURCE" ]] || lxc storage show "$LAB_STORAGE_POOL" >/dev/null 2>&1 || mkdir -p "$LAB_STORAGE_SOURCE"
+	[[ -z "$LAB_STORAGE_SOURCE" || "$LAB_STORAGE_DRIVER" != dir ]] || lxc storage show "$LAB_STORAGE_POOL" >/dev/null 2>&1 || mkdir -p "$LAB_STORAGE_SOURCE"
 	[[ -f "$dir/id_ed25519" ]] || ssh-keygen -q -t ed25519 -N '' -C drun-lab -f "$dir/id_ed25519"
 	: >"$dir/known_hosts"
 	if [[ ! -f "$dir/inner-client.crt" ]]; then
