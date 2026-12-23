@@ -36,7 +36,7 @@ host (LXD 5.21+, KVM)
 - **Lab VM and inner containers** as in veho: lab-specific kernel
   settings (qdiscs, nftables) stay inside the VM; a snapshot of each
   inner container is the baseline, and `lab.sh reset` returns to it
-  (`drun-lab-courses.md`: sidereal courses build the lab).
+  (`drun-lab-courses.md`: sidera courses build the lab).
 - **Nodes:** five voters in three regions (2 + 2 + 1, the §8.7 placement),
   plus a spare `drun-x`. The spare is installed but not a member: the
   campaign adds and removes it. Each node is a system container, 1 GiB,
@@ -68,7 +68,7 @@ host (LXD 5.21+, KVM)
 | Command | Does |
 | :--- | :--- |
 | `preflight` | KVM, LXD 5.21+, free names and subnets, CPU, memory, disk |
-| `up [--release vX.Y.Z]` | builds or completes the lab with that release (default: `LAB_RELEASE`) through sidereal courses |
+| `up [--release vX.Y.Z]` | builds or completes the lab with that release (default: `LAB_RELEASE`) through sidera courses |
 | `down` | destroys everything the lab created, after confirmation |
 | `status` | instances, `member show` from a voter, WAN profile, disk use |
 | `wan show\|set PROFILE\|set --link …\|partition X[-Y]\|isolate NODE\|heal` | the WAN; `isolate` cuts one node from every other |

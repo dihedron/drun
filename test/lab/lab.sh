@@ -35,7 +35,7 @@ cmd_up() {
 	while (($#)); do
 		case "$1" in --release) LAB_RELEASE="$2" && shift 2 ;; *) die "up: unknown $1" ;; esac
 	done
-	preflight_sidereal
+	preflight_sidera
 	courses_state
 	section "Courses: LXD, the lab VM, PostgreSQL, the drun nodes ($LAB_RELEASE)"
 	lab_course up.star -p release="$LAB_RELEASE" -p repo="$LAB_REPO"

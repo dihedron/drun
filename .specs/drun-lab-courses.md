@@ -1,10 +1,10 @@
-# drun: the lab built by sidereal courses
+# drun: the lab built by sidera courses
 
-**Status:** proposed 2026-12-23, for review. Requirements: `drun-lab.md` (the lab and `lab.sh`). References: veho's and ligo's labs, which made the same move first (veho and ligo `.specs/*-lab-courses.md`); the LXD plugin (sidereal `.specs/sidereal-lxd-plugin.md`).
+**Status:** proposed 2026-12-23, for review. Requirements: `drun-lab.md` (the lab and `lab.sh`). References: veho's and ligo's labs, which made the same move first (veho and ligo `.specs/*-lab-courses.md`); the LXD plugin (sidera `.specs/sidera-lxd-plugin.md`).
 
 ## 1. Purpose and scope
 
-`lab.sh up` built the lab with `lxc` commands and shell run in the containers through `lxc exec`. It now runs sidereal courses: a course says what the lab is, applies only the differences and shows them as diffs, and a second `up` changes nothing. The lab is also a test of sidereal: where a step needs something sidereal or its LXD plugin lacks, they get it, not a workaround in the course.
+`lab.sh up` built the lab with `lxc` commands and shell run in the containers through `lxc exec`. It now runs sidera courses: a course says what the lab is, applies only the differences and shows them as diffs, and a second `up` changes nothing. The lab is also a test of sidera: where a step needs something sidera or its LXD plugin lacks, they get it, not a workaround in the course.
 
 The courses cover three layers:
 
@@ -18,8 +18,8 @@ The courses cover three layers:
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Tool | sidereal 0.3.0 or later and its LXD plugin 0.1.4, pinned by hash in `test/lab/sidereal.lock` | As ligo's lab |
-| Project | `test/lab/` (`sidereal.yaml`, `sidereal.lock`), courses in `courses/`, the text they render in `templates/` | As veho's and ligo's |
+| Tool | sidera 0.3.0 or later and its LXD plugin 0.1.4, pinned by hash in `test/lab/sidera.lock` | As ligo's lab |
+| Project | `test/lab/` (`sidera.yaml`, `sidera.lock`), courses in `courses/`, the text they render in `templates/` | As veho's and ligo's |
 | Settings | `lab.sh` passes those of `lab.env` as parameters; `courses/settings.star` declares them with the same defaults | `lab.env` and `lab.local.env` stay the only place to change the lab |
 | Tags | `owner = "user.drun-lab"` on the host's LXD; none inside | The inner LXD belongs to the lab VM |
 | The inner LXD's listener | `core.https_address` on the VM's lab address, port `LAB_INNER_LXD_PORT` (8400) | Reachable from the host only |
@@ -57,6 +57,6 @@ The courses cover three layers:
 | A package is replaced | `file.download` checks the SHA-256 from the release's checksums, fetched over HTTPS | The same trust in GitHub's TLS as before; the checksums' signature is not checked, as before |
 | SSH accepts a host it should not | Host keys come from the instances through LXD's API | The LXD API is the root of trust, as `lxc exec` was |
 
-## 6. What the rebuild changed in sidereal
+## 6. What the rebuild changed in sidera
 
-Nothing: the gaps that veho's and ligo's rebuilds found were already fixed (sidereal 0.3.1, LXD plugin 0.1.4).
+Nothing: the gaps that veho's and ligo's rebuilds found were already fixed (sidera 0.3.1, LXD plugin 0.1.4).
