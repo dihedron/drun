@@ -51,11 +51,6 @@ die() {
 # Check results, counted by the preflight and the selftest.
 CHECK_FAILS=0
 CHECK_WARNS=0
-ok() { printf '  %sok%s    %s\n' "$_green" "$_reset" "$*"; }
-warn() {
-	printf '  %swarn%s  %s\n' "$_yellow" "$_reset" "$*"
-	CHECK_WARNS=$((CHECK_WARNS + 1))
-}
 fail() {
 	printf '  %sfail%s  %s\n' "$_red" "$_reset" "$*"
 	CHECK_FAILS=$((CHECK_FAILS + 1))
@@ -84,13 +79,8 @@ region_num() {
 
 # region_subnet X: the region's /24.
 region_subnet() { printf '%s.%s.0/24' "$LAB_REGION_PREFIX" "$(region_num "$1")"; }
-# region_gateway X: the lab VM's address on the region's bridge.
-region_gateway() { printf '%s.%s.1' "$LAB_REGION_PREFIX" "$(region_num "$1")"; }
-
 # prefix24 CIDR: the first three octets of a /24.
 prefix24() { printf '%s' "${1%.*}"; }
-# lab_gateway: the outer bridge's address on the lab subnet.
-lab_gateway() { printf '%s.1' "$(prefix24 "$LAB_SUBNET")"; }
 # lxd_ip: the lab VM's address on the lab subnet.
 lxd_ip() { printf '%s.%s' "$(prefix24 "$LAB_SUBNET")" "$LAB_LXD_HOST"; }
 
@@ -107,16 +97,6 @@ inner_ip() {
 	printf '%s.%s.%s' "$LAB_REGION_PREFIX" "$(region_num "$region")" "$host"
 }
 
-# inner_region NAME: the region of an inner instance.
-inner_region() {
-	case "$1" in
-	drun-x) echo c ;;
-	pg-?) echo "${1#pg-}" ;;
-	drun-??) echo "${1:5:1}" ;;
-	*) die "no region for $1" ;;
-	esac
-}
-
 # published_port BASE X: the port on the lab VM's address that publishes a
 # region's service: BASE plus the region's number.
 published_port() { echo $(($1 + $(region_num "$2"))); }
@@ -125,19 +105,6 @@ published_port() { echo $(($1 + $(region_num "$2"))); }
 
 # lxd: lxc in the lab's project.
 lxd() { lxc --project "$LAB_PROJECT" "$@"; }
-
-# lxd_once SECONDS ARGS: lxc in the lab's project, with an empty stdin (some
-# lxc commands read YAML from stdin when it is not a terminal, and wait on a
-# pipe that never closes), retried once after a timeout.
-lxd_once() {
-	local seconds="$1"
-	shift
-	timeout "$seconds" lxc --project "$LAB_PROJECT" "$@" </dev/null && return 0
-	local status=$?
-	((status == 124)) || return "$status"
-	warn "lxc $* timed out after ${seconds}s: retrying once"
-	timeout "$seconds" lxc --project "$LAB_PROJECT" "$@" </dev/null
-}
 
 # lxd_reachable: true when this session can talk to the LXD daemon.
 lxd_reachable() { lxc query /1.0 >/dev/null 2>&1; }
