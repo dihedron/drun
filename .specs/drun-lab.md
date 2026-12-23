@@ -34,8 +34,9 @@ host (LXD 5.21+, KVM)
 ```
 
 - **Lab VM and inner containers** as in veho: lab-specific kernel
-  settings (qdiscs, nftables) stay inside the VM; one disk snapshot
-  captures the whole lab; `lab.sh reset` returns to the baseline.
+  settings (qdiscs, nftables) stay inside the VM; a snapshot of each
+  inner container is the baseline, and `lab.sh reset` returns to it
+  (`drun-lab-courses.md`: sidereal courses build the lab).
 - **Nodes:** five voters in three regions (2 + 2 + 1, the §8.7 placement),
   plus a spare `drun-x`. The spare is installed but not a member: the
   campaign adds and removes it. Each node is a system container, 1 GiB,
@@ -67,7 +68,7 @@ host (LXD 5.21+, KVM)
 | Command | Does |
 | :--- | :--- |
 | `preflight` | KVM, LXD 5.21+, free names and subnets, CPU, memory, disk |
-| `up [--release vX.Y.Z]` | builds or completes the lab with that release (default: the latest), then takes the baseline snapshot |
+| `up [--release vX.Y.Z]` | builds or completes the lab with that release (default: `LAB_RELEASE`) through sidereal courses |
 | `down` | destroys everything the lab created, after confirmation |
 | `status` | instances, `member show` from a voter, WAN profile, disk use |
 | `wan show\|set PROFILE\|set --link …\|partition X[-Y]\|isolate NODE\|heal` | the WAN; `isolate` cuts one node from every other |
@@ -75,7 +76,8 @@ host (LXD 5.21+, KVM)
 | `drun NAME args…` | the drun CLI on a node |
 | `binary FILE` | replaces `/usr/bin/drun` on every node with a build under test (a fix before its release), restarting the running nodes; take a `snapshot` after it. Build it with the release's version (a `-SNAPSHOT` version is refused by the signed manifests, §8.8) and check that the runnables run before the snapshot |
 | `pg kill\|start` | PostgreSQL |
-| `snapshot`, `reset` | the baseline |
+| `snapshot`, `reset` | the baseline: snapshots of the inner containers |
+| `start`, `stop` | the lab VM and its containers |
 | `chaos run [--duration D] [--seed N] [--profile P]`, `chaos stop`, `chaos report` | §3 |
 
 ## 3. The chaos campaign

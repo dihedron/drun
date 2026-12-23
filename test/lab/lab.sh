@@ -4,8 +4,7 @@
 set -euo pipefail
 
 LAB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$LAB_DIR/../.." && pwd)"
-for lib in common lxd inner pki wan nodes; do
+for lib in common lxd inner pki wan nodes courses; do
 	# shellcheck source=/dev/null
 	source "$LAB_DIR/lib/$lib.sh"
 done
@@ -24,7 +23,9 @@ usage: lab.sh <command>
   binary FILE               replace /usr/bin/drun on every node with FILE (a fix under test; restarts running nodes)
   pg kill|start             PostgreSQL
   ssh NAME [cmd]            a shell or a command in the lab VM or a container
-  snapshot | reset          the baseline (voters bootstrapped, spare idle)
+  snapshot | reset          the baseline (voters bootstrapped, spare idle):
+                            snapshots of the inner containers
+  start | stop              the lab VM and its containers
 USAGE
 }
 
@@ -34,15 +35,12 @@ cmd_up() {
 	while (($#)); do
 		case "$1" in --release) LAB_RELEASE="$2" && shift 2 ;; *) die "up: unknown $1" ;; esac
 	done
-	mkdir -p "$LAB_STATE_DIR" && chmod 0700 "$LAB_STATE_DIR"
-	[[ -f "$LAB_STATE_DIR/env.json" ]] || echo '{}' >"$LAB_STATE_DIR/env.json"
-	pki_up
-	lxd_up
-	lxd_vm_up
+	preflight_sidereal
+	courses_state
+	section "Courses: LXD, the lab VM, PostgreSQL, the drun nodes ($LAB_RELEASE)"
+	lab_course up.star -p release="$LAB_RELEASE" -p repo="$LAB_REPO"
 	section "WAN"
 	wan_restore
-	pg_up
-	nodes_up
 	env_set .release "$(jq -n --arg r "$LAB_RELEASE" '$r')"
 	section "Done"
 	info "lab up with $LAB_RELEASE"
@@ -62,35 +60,27 @@ cmd_status() {
 
 cmd_snapshot() {
 	section "Snapshot"
-	local n
-	for n in $(inner list -c n -f csv); do inner stop "$n" --timeout 60 >/dev/null 2>&1 || true; done
-	lxd stop lxd --timeout 120
-	lxd delete lxd/baseline >/dev/null 2>&1 || true
-	lxd snapshot lxd baseline
-	lxd start lxd
-	vm_wait lxd
-	for n in $(inner list -c n -f csv); do inner_start "$n"; done
-	wan_restore
+	lab_course snapshot.star
+	cmd_start
 	info "baseline taken"
 }
 
 cmd_reset() {
 	section "Reset"
-	lxd stop lxd --force >/dev/null 2>&1 || true
-	lxd restore lxd baseline
-	lxd start lxd
-	vm_wait lxd
-	local n
-	for n in $(inner list -c n -f csv); do inner_start "$n"; done
+	lab_course reset.star
 	env_set .wan '{}'
-	wan_restore
+	cmd_start
 	info "reset to the baseline"
+}
+
+cmd_start() {
+	lab_course start.star
+	wan_restore
 }
 
 cmd_down() {
 	confirm "destroy the drun lab?" || die "not confirmed"
-	lxd delete lxd --force >/dev/null 2>&1 || true
-	lxd_down
+	lab_course down.star -p destroy="$LAB_PROJECT"
 	rm -rf "$LAB_STATE_DIR"
 }
 
@@ -117,6 +107,8 @@ main() {
 		;;
 	snapshot) require_lab && cmd_snapshot ;;
 	reset) require_lab && cmd_reset ;;
+	start) require_lab && cmd_start ;;
+	stop) require_lab && lab_course stop.star ;;
 	help | -h | --help) usage ;;
 	*) usage && exit 1 ;;
 	esac
